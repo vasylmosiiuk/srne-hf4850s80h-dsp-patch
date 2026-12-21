@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `make test test-asan check-py lint check-hygiene` passes locally
+- [ ] `make test test-asan check-py lint check-hygiene` passes locally (plus `make check-c28x` if `src/` or the patcher changed)
 - [ ] No firmware binaries, vendor documents, dumps, keys, or personal data are included
 - [ ] Code, comments, and docs are in English
 - [ ] Power-stage nodes (`CLA1`, `ePWM1..6`, `ADCINT1`, `GPIO8`, `.ramfuncs`, PIE vectors, Sector A) are untouched

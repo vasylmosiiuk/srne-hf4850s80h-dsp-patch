@@ -12,7 +12,7 @@ CORE_SRCS := src/bms_core.c src/relay_core.c src/fan_core.c
 TEST_BIN  := $(BUILD)/test_dsp_bms
 ASAN_BIN  := $(BUILD)/test_dsp_bms_asan
 
-.PHONY: all test test-c test-py test-asan patch check-py lint check-hygiene clean help
+.PHONY: all test test-c test-py test-asan patch check-c28x check-py lint check-hygiene clean help
 
 all: test
 
@@ -27,6 +27,8 @@ help:
 	@echo "  make check-hygiene                Fail on binaries, Cyrillic text, personal paths or emails"
 	@echo "  make patch BASE=<v617.bin> [OUT=build/V6.17_patched.bin] [TI_CGT=/path/to/cgt]"
 	@echo "                                    Compile C28x patch and apply to user-supplied V6.17 dump"
+	@echo "  make check-c28x [TI_CGT=/path/to/cgt]"
+	@echo "                                    Cross-compile & verify the C28x patch without a base image"
 	@echo "  make clean                        Remove build directory"
 
 $(BUILD):
@@ -46,7 +48,7 @@ test-asan: $(BUILD)
 	./$(ASAN_BIN)
 
 check-py:
-	$(PYTHON) -m py_compile tools/patch_v617.py tools/srne_proto.py tools/srne_dump.py tools/srne_flash.py tests/test_usb_tools.py
+	$(PYTHON) -m py_compile tools/patch_v617.py tools/srne_proto.py tools/srne_dump.py tools/srne_flash.py tests/test_usb_tools.py tests/test_patcher.py
 
 lint:
 	ruff check tools tests .github/scripts
@@ -62,6 +64,9 @@ patch:
 		exit 1; \
 	fi
 	$(PYTHON) tools/patch_v617.py --base "$(BASE)" --out "$(OUT)" $(if $(TI_CGT),--cgt "$(TI_CGT)",)
+
+check-c28x:
+	$(PYTHON) tools/patch_v617.py --compile-only $(if $(TI_CGT),--cgt "$(TI_CGT)",)
 
 clean:
 	rm -rf $(BUILD)

@@ -7,6 +7,10 @@ the linked Flash cave words (0x3E7000..), verifies all 27 hook/menu/descriptor
 sites and erased cave on a user-supplied base V6.17 224 KiB app Flash image,
 writes the patched binary, and performs full word-for-word post-patch verification.
 
+With --compile-only (used by CI), no base image is needed: the patch is compiled,
+linked, and checked for warnings, zero FPU usage, LB trampolines, hook-target
+consistency, and Flash cave / RAM budgets, without producing a patched binary.
+
 This tool is strictly offline and never touches live hardware.
 """
 
@@ -28,6 +32,9 @@ APP_WORDS = 0x1C000          # 114,688 words = 229,376 bytes (0x3D8000..0x3F3FFF
 APP_BYTES = APP_WORDS * 2
 CAVE_START = 0x3E7000
 CAVE_LIMIT = 0x3E9000        # 8,192 words ceiling (inside 0x3E6F7E..0x3F3FF7)
+RAM_LIMIT_WORDS = 0x200      # .bss budget 0x00E800..0x00E9FF
+TRAMPOLINES = tuple(CAVE_START + 2 * i for i in range(10))   # LB stubs 0x3E7000..0x3E7012
+LB_OPCODE = 0x007E
 
 FOOTER_ADDR = 0x3F3FF8
 FOOTER_MAGIC = (
@@ -208,11 +215,8 @@ def build_patch_words(repo_root: pathlib.Path, cgt: pathlib.Path,
 
         # Cross-check entry table words directly against dis2000
         dis_txt = subprocess.check_output([dis2000, str(out_coff)], text=True)
-        for addr in (CAVE_START, CAVE_START + 2, CAVE_START + 4,
-                     CAVE_START + 6, CAVE_START + 8, CAVE_START + 10,
-                     CAVE_START + 12, CAVE_START + 14, CAVE_START + 16,
-                     CAVE_START + 18):
-            if words.get(addr) != 0x007E:
+        for addr in TRAMPOLINES:
+            if words.get(addr) != LB_OPCODE:
                 raise RuntimeError(f"Entry trampoline at 0x{addr:06X} is not LB (0x007E)")
 
         # Verify zero FPU instructions or FPU register references emitted anywhere
@@ -241,6 +245,56 @@ def build_patch_words(repo_root: pathlib.Path, cgt: pathlib.Path,
     finally:
         if tmp_ctx is not None:
             tmp_ctx.cleanup()
+
+
+def ram_words_used(map_txt: str) -> int:
+    m = re.search(r"BMS_RAM\s+0000e800\s+00000200\s+([0-9a-f]+)", map_txt)
+    return int(m.group(1), 16) if m else -1
+
+
+def patch_words_sha256(patch_words: dict[int, int]) -> str:
+    h = hashlib.sha256()
+    for addr, val in sorted(patch_words.items()):
+        h.update(struct.pack("<IH", addr, val))
+    return h.hexdigest()
+
+
+def verify_build_only(patch_words: dict[int, int], map_txt: str) -> dict[str, object]:
+    """Base-image-independent checks of the linked patch (used by --compile-only / CI)."""
+    min_addr = min(patch_words)
+    max_addr = max(patch_words)
+    if min_addr < CAVE_START or max_addr >= CAVE_LIMIT:
+        raise SystemExit(
+            f"ERROR: patch range 0x{min_addr:06X}..0x{max_addr:06X} exceeds cave "
+            f"0x{CAVE_START:06X}..0x{CAVE_LIMIT - 1:06X}"
+        )
+
+    ram_words = ram_words_used(map_txt)
+    if not 0 < ram_words <= RAM_LIMIT_WORDS:
+        raise SystemExit(f"ERROR: .bss usage {ram_words} words outside budget 1..{RAM_LIMIT_WORDS}")
+
+    # Every LCR / MOVL hook target in HOOKS must point at an LB trampoline in the linked cave
+    targets: set[int] = set()
+    for addr, _exp_orig, new_words, desc in HOOKS:
+        if len(new_words) >= 2 and new_words[0] in (0x767E, 0x8F3E):
+            target = ((new_words[0] & 0x3F) << 16) | new_words[1]
+            if target not in TRAMPOLINES or patch_words.get(target) != LB_OPCODE:
+                raise SystemExit(
+                    f"ERROR: {desc} at 0x{addr:06X} targets 0x{target:06X}, "
+                    "which is not an LB trampoline in the linked cave"
+                )
+            targets.add(target)
+    if targets != set(TRAMPOLINES):
+        missing = sorted(set(TRAMPOLINES) - targets)
+        raise SystemExit(f"ERROR: trampolines without a hook: {[hex(a) for a in missing]}")
+
+    return {
+        "cave_min": min_addr,
+        "cave_max": max_addr,
+        "cave_words": len(patch_words),
+        "ram_words": ram_words,
+        "patch_sha256": patch_words_sha256(patch_words),
+    }
 
 
 def apply_and_verify(base_bin: pathlib.Path, out_bin: pathlib.Path,
@@ -329,10 +383,19 @@ def apply_and_verify(base_bin: pathlib.Path, out_bin: pathlib.Path,
     }
 
 
+def print_stack_summary(stack_frames: dict[str, int]) -> None:
+    print(f"  Max stack  : _bms_comms_hook={stack_frames.get('_bms_comms_hook', 0)}w, "
+          f"_bms_task_step={stack_frames.get('_bms_task_step', 0)}w, "
+          f"_bms_parse_frame={stack_frames.get('_bms_parse_frame', 0)}w, "
+          f"_bms_scib_1ms_tick={stack_frames.get('_bms_scib_1ms_tick', 0)}w "
+          "(task_comms stack=256w)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build & apply SRNE HF4850S80-H V6.17 DSP patch offline")
-    ap.add_argument("--base", required=True,
-                    help="Path to user-supplied base 224 KiB (229,376 B) V6.17 app Flash binary")
+    ap.add_argument("--base", default=None,
+                    help="Path to user-supplied base 224 KiB (229,376 B) V6.17 app Flash binary "
+                         "(required unless --compile-only)")
     ap.add_argument("--out", default="build/V6.17_patched.bin",
                     help="Output patched 224 KiB app Flash binary (default: build/V6.17_patched.bin)")
     ap.add_argument("--cgt", default=None, help="Path to TI C2000 CGT install root (or TI_CGT_C2000 env)")
@@ -340,24 +403,42 @@ def main() -> int:
                     help="Optional directory to retain .obj/.out/.map/.dis artifacts")
     ap.add_argument("--allow-unpinned-base", action="store_true",
                     help="Allow patching a V6.17 image whose SHA-256 is not in KNOWN_BASE_SHA256")
+    ap.add_argument("--compile-only", action="store_true",
+                    help="Compile, link and verify the patch without a base image (no binary is written)")
     args = ap.parse_args()
+    if not args.compile_only and not args.base:
+        ap.error("--base is required unless --compile-only is given")
 
     repo_root = pathlib.Path(__file__).resolve().parent.parent
+    keep_dir = pathlib.Path(args.keep_build).expanduser() if args.keep_build else None
+
+    cgt = find_cgt_root(args.cgt)
+    patch_words, map_txt, stack_frames = build_patch_words(repo_root, cgt, keep_dir)
+    build = verify_build_only(patch_words, map_txt)
+    ram_words = build["ram_words"]
+
+    if args.compile_only:
+        print("V6.17 patch compiled & verified (compile-only, no base image):")
+        print(f"  Compiler   : {cgt.name}")
+        print(f"  Flash cave : 0x{build['cave_min']:06X}..0x{build['cave_max']:06X} "
+              f"({build['cave_words']} words / {build['cave_words'] * 2} B, "
+              f"{CAVE_LIMIT - CAVE_START - build['cave_words']} words free in 0x3E7000..0x3E8FFF)")
+        print(f"  RAM (.bss) : 0x00E800..0x{0xE800 + ram_words - 1:04X} ({ram_words} words / {ram_words * 2} B)")
+        print(f"  Hooks      : {len(TRAMPOLINES)} LB trampolines, all {len(HOOKS)} HOOKS entries consistent")
+        print("  FPU usage  : 0 instructions / registers")
+        print(f"  Patch words: SHA-256 {build['patch_sha256']}")
+        print_stack_summary(stack_frames)
+        return 0
+
     base_bin = pathlib.Path(args.base).expanduser()
     if not base_bin.is_absolute() and not base_bin.is_file():
         base_bin = repo_root / base_bin
     out_bin = pathlib.Path(args.out).expanduser()
     if not out_bin.is_absolute():
         out_bin = repo_root / out_bin
-    keep_dir = pathlib.Path(args.keep_build).expanduser() if args.keep_build else None
 
-    cgt = find_cgt_root(args.cgt)
-    patch_words, map_txt, stack_frames = build_patch_words(repo_root, cgt, keep_dir)
     stats = apply_and_verify(base_bin, out_bin, patch_words,
                              allow_unpinned_base=args.allow_unpinned_base)
-
-    ram_match = re.search(r"BMS_RAM\s+0000e800\s+00000200\s+([0-9a-f]+)", map_txt)
-    ram_words = int(ram_match.group(1), 16) if ram_match else -1
 
     print("V6.17 RS485-2 BMS patch built & verified successfully:")
     print(f"  Base image : {base_bin} (SHA-256 {stats['in_sha256'][:16]}...)")
@@ -368,11 +449,8 @@ def main() -> int:
     print(f"  RAM (.bss) : 0x00E800..0x{0xE800 + ram_words - 1:04X} ({ram_words} words / {ram_words * 2} B)")
     print(f"  Hooks      : {len(HOOKS)} sites verified & patched, "
           f"{stats['total_modified_words']} total words modified")
-    print(f"  Max stack  : _bms_comms_hook={stack_frames.get('_bms_comms_hook', 0)}w, "
-          f"_bms_task_step={stack_frames.get('_bms_task_step', 0)}w, "
-          f"_bms_parse_frame={stack_frames.get('_bms_parse_frame', 0)}w, "
-          f"_bms_scib_1ms_tick={stack_frames.get('_bms_scib_1ms_tick', 0)}w "
-          "(task_comms stack=256w)")
+    print(f"  Patch words: SHA-256 {build['patch_sha256']}")
+    print_stack_summary(stack_frames)
     return 0
 
 

@@ -116,7 +116,7 @@ Hooks `fn_3E161A()` while preserving factory tachometer fault detection, 80 °C/
 ├── SECURITY.md               # Private reporting of safety/security issues
 ├── .github/
 │   ├── copilot-instructions.md
-│   ├── workflows/ci.yml      # C (GCC/Clang + ASan/UBSan) & Python 3.10-3.14 tests, ruff, cppcheck, links, hygiene
+│   ├── workflows/ci.yml      # C (GCC/Clang + ASan/UBSan) & Python 3.10-3.14 tests, TI CGT C28x cross-compile, ruff, cppcheck, links, hygiene
 │   ├── workflows/codeql.yml  # CodeQL analysis (Python, C, GitHub Actions)
 │   ├── scripts/check_repo_hygiene.py # Blocks binaries, Cyrillic text, personal paths & emails
 │   ├── ISSUE_TEMPLATE/       # Hardware report & bug report forms
@@ -136,7 +136,8 @@ Hooks `fn_3E161A()` while preserving factory tachometer fault detection, 80 °C/
 │   └── srne_flash.py         # Direct USB-RS485 XMODEM-1K DSP flasher (safety interlock + recovery)
 ├── tests/
 │   ├── test_dsp_bms.c        # 18 comprehensive host C unit tests (GCC/Clang + ASan/UBSan)
-│   └── test_usb_tools.py     # End-to-end mock serial tests for USB dumper & flasher
+│   ├── test_usb_tools.py     # End-to-end mock serial tests for USB dumper & flasher
+│   └── test_patcher.py       # Base-image-independent patcher checks (cave, RAM budget, hook targets)
 ├── docs/                     # Complete Ghidra reverse-engineering knowledge base & patch spec
 │   ├── README.md             # Document index
 │   ├── bms-protocols.md      # RS485-2 BMS guide: Pylontech ASCII & native 9600 bps JK BMS (JKB)
@@ -196,6 +197,9 @@ python3 tools/srne_dump.py --port /dev/ttyUSB0 dump \
 ```sh
 # Run all C and Python unit tests (+ ASan/UBSan)
 make test test-asan check-py
+
+# Optional: cross-compile & verify the C28x patch only (no base image needed; same check as CI)
+make check-c28x
 
 # Compile the C28x patch and apply it to your dumped V6.17 image
 make patch BASE=backups/v617_stock_app.bin OUT=build/V6.17_patched.bin
