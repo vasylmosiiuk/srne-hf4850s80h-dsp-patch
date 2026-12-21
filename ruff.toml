@@ -1,0 +1,6 @@
+# Ruff linter configuration (run via `make lint`).
+# An explicit rule set keeps results stable across Ruff releases.
+target-version = "py310"
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "W"]

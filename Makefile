@@ -12,7 +12,7 @@ CORE_SRCS := src/bms_core.c src/relay_core.c src/fan_core.c
 TEST_BIN  := $(BUILD)/test_dsp_bms
 ASAN_BIN  := $(BUILD)/test_dsp_bms_asan
 
-.PHONY: all test test-c test-py test-asan patch check-py clean help
+.PHONY: all test test-c test-py test-asan patch check-py lint check-hygiene clean help
 
 all: test
 
@@ -23,6 +23,8 @@ help:
 	@echo "  make test-py                      Run Python USB tool unit tests"
 	@echo "  make test-asan                    Build and run host C tests under ASan + UBSan"
 	@echo "  make check-py                     Syntax-check all Python tools"
+	@echo "  make lint                         Run ruff (Python) and cppcheck (portable C cores + tests)"
+	@echo "  make check-hygiene                Fail on binaries, Cyrillic text, personal paths or emails"
 	@echo "  make patch BASE=<v617.bin> [OUT=build/V6.17_patched.bin] [TI_CGT=/path/to/cgt]"
 	@echo "                                    Compile C28x patch and apply to user-supplied V6.17 dump"
 	@echo "  make clean                        Remove build directory"
@@ -45,6 +47,14 @@ test-asan: $(BUILD)
 
 check-py:
 	$(PYTHON) -m py_compile tools/patch_v617.py tools/srne_proto.py tools/srne_dump.py tools/srne_flash.py tests/test_usb_tools.py
+
+lint:
+	ruff check tools tests .github/scripts
+	cppcheck --enable=warning,portability --std=c99 --error-exitcode=1 --inline-suppr --quiet \
+		$(CORE_SRCS) tests/test_dsp_bms.c
+
+check-hygiene:
+	$(PYTHON) .github/scripts/check_repo_hygiene.py
 
 patch:
 	@if [ -z "$(BASE)" ]; then \

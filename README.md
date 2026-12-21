@@ -1,5 +1,11 @@
 # SRNE HF4850S80-H DSP (`TMS320F28069`) Research & `V6.17` Firmware Patch
 
+[![CI](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/actions/workflows/codeql.yml)
+[![Latest release](https://img.shields.io/github/v/release/vasylmosiiuk/srne-hf4850s80h-dsp-patch)](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/vasylmosiiuk/srne-hf4850s80h-dsp-patch)](LICENSE)
+[![Hardware verified: HF4850S80-H V6.17](https://img.shields.io/badge/hardware%20verified-HF4850S80--H%20%C2%B7%20V6.17-2ea44f)](#live-hardware-verification-summary)
+
 Reverse-engineering knowledge base, USB dump/flash tools, AI-agent runbook, and hardware-verified C/Assembly binary patch for the **SRNE HF4850S80-H** hybrid solar inverter DSP (`TI TMS320F28069`, 90 MHz C28x + FPU32 + CLA1, 256 KiB Flash), targeting factory firmware **`V6.17` (`56KW`, non-mixload)**.
 
 <p align="center">
@@ -105,9 +111,17 @@ Hooks `fn_3E161A()` while preserving factory tachometer fault detection, 80 °C/
 ```text
 ├── AGENTS.md                 # Canonical AI-agent runbook (turnkey V6.17 + V6.66 porting + guardrails)
 ├── CLAUDE.md                 # Pointer to AGENTS.md for Claude Code
+├── CONTRIBUTING.md           # Ground rules, local checks, and pull request guidelines
+├── CODE_OF_CONDUCT.md        # Contributor Covenant 2.1
+├── SECURITY.md               # Private reporting of safety/security issues
 ├── .github/
 │   ├── copilot-instructions.md
-│   └── workflows/ci.yml      # Runs C (GCC/Clang + ASan/UBSan) and Python USB tool tests
+│   ├── workflows/ci.yml      # C (GCC/Clang + ASan/UBSan) & Python 3.10-3.14 tests, ruff, cppcheck, links, hygiene
+│   ├── workflows/codeql.yml  # CodeQL analysis (Python, C, GitHub Actions)
+│   ├── scripts/check_repo_hygiene.py # Blocks binaries, Cyrillic text, personal paths & emails
+│   ├── ISSUE_TEMPLATE/       # Hardware report & bug report forms
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── dependabot.yml        # Monthly GitHub Actions & pip updates
 ├── src/                      # C28x firmware patch sources (C99 + C28x ASM + linker script)
 │   ├── bms_entry.asm         # 10 fixed-address LB trampolines at 0x3E7000..0x3E7013
 │   ├── bms_patch.cmd         # Linker layout (Flash 0x3E7000..0x3E8FFF, RAM 0x00E800..0x00E9FF)
@@ -139,7 +153,8 @@ Hooks `fn_3E161A()` while preserving factory tachometer fault detection, 80 °C/
 │   ├── porting-to-v666.md    # Blueprint for porting portable C99 cores onto V6.66 (mixload)
 │   └── v617-bms-port-design.md
 ├── requirements.txt          # Python dependency (`pyserial`) for USB-RS485 tools
-└── Makefile                  # Host C + Python tests, ASan/UBSan, offline patch build
+├── ruff.toml                 # Python lint rules (`make lint`)
+└── Makefile                  # Host C + Python tests, ASan/UBSan, lint, hygiene, offline patch build
 ```
 
 ---
@@ -202,11 +217,12 @@ Before flashing, **disconnect AC loads and stop battery charging** (PV/grid char
 python3 tools/srne_flash.py --port /dev/ttyUSB0 \
   --image build/V6.17_patched.bin --dry-run
 
-# 2) Perform the actual flash (9600 bps default = ~4.5 min, most noise-tolerant;
-#    19200 or 38400 bps are also supported via --baud)
+# 2) Perform the actual flash at 9600 bps (default, ~4.5 min)
 python3 tools/srne_flash.py --port /dev/ttyUSB0 \
   --image build/V6.17_patched.bin --baud 9600 --confirm FLASH_DSP
 ```
+
+> **Always flash at `9600 bps`.** This is the only rate verified on live hardware (`224/224` blocks, `0` retries). The PC817-class optocouplers on the comms ports smear bit edges at `38400 bps`, causing framing/CRC errors and XMODEM NAK retries. `--baud 19200` / `38400` are accepted by the bootloader but are **experimental and not recommended** — see [`docs/hardware-quirks-and-transcripts.md`](docs/hardware-quirks-and-transcripts.md#1-rs485-comms-board-optocoupler-limit-use-9600-bps-not-38400-bps).
 
 ### Recovery If Flashing Is Interrupted
 Sector A (`0x3F4000..0x3F7FFF`) is **never erased**. If power or USB disconnects mid-flash, the inverter stays in the Sector A bootloader on next power-up. Start recovery mode and power-cycle the inverter:
@@ -287,6 +303,16 @@ SRNE acts as an ODM manufacturer for several solar brands. The following models 
 ### 4. Keywords & Search Topics
 
 `SRNE` · `HF4850S80-H` · `HF4850U80-H` · `HF2430S80-H` · `HF2433S80-H` · `HF2430U80-H` · `HF2430S60-100` · `HF2430U60-100` · `HF4850S80-145` · `HF4830S80-H` · `HF4835U80-H` · `EASun ISolar SMX II` · `ISolar MLV` · `PowMr POW-LVM` · `PowMr SunSmart` · `Eco-Worthy 3000W` · `SunGoldPower SPH` · `MidNite DIY` · `LogicPower LP HSI` · `Agent HSI` · `GTMT HSI` · `TMS320F28069` · `C28x` · `CLA1` · `Modbus RTU` · `XMODEM-1K` · `JK BMS` · `Pylontech BMS` · `solar inverter firmware`
+
+---
+
+## Contributing & Support
+
+- **Questions, setup help, compatibility:** [Discussions](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/discussions)
+- **Results from your inverter** (any model or ODM rebrand, success or failure): [Hardware report](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/issues/new?template=hardware_report.yml)
+- **Bugs:** [Bug report](https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/issues/new?template=bug_report.yml)
+- **Safety or security issues** (anything that could damage hardware or bypass safety checks): report privately, see [`SECURITY.md`](SECURITY.md)
+- **Code & docs:** see [`CONTRIBUTING.md`](CONTRIBUTING.md). All participants follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ---
 

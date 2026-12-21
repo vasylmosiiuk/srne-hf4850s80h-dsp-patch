@@ -11,7 +11,9 @@ Safety features:
   - Enforces zero AC load (0x021B) and zero charging power (0x010E) interlock
     whenever a running inverter app responds (in both `app` and `boot` modes)
   - Requires explicit `--confirm FLASH_DSP` (or `--dry-run` for safe preflight)
-  - Whitelists only verified DSP baud rates: 9600 (default), 19200, 38400
+  - Whitelists only DSP-supported baud rates: 9600 (default, the only rate
+    verified on live hardware), 19200 and 38400 (experimental; 38400 fails
+    through the comms-port optocouplers)
   - Supports `--mode boot` recovery polling (up to 240 s) if a prior flash was
     interrupted and the inverter is sitting in Sector A bootloader
   - Restores 9600 8N1 and verifies post-boot firmware version (0x0014 != 0)
@@ -369,7 +371,8 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=9600,
         choices=sorted(BAUD_CODES.keys()),
-        help="XMODEM transfer baud rate (default: 9600; 9600 is slowest but most noise-tolerant)",
+        help="XMODEM transfer baud rate (default: 9600, the only hardware-verified rate; "
+        "19200/38400 are experimental and 38400 fails through the comms-port optocouplers)",
     )
     ap.add_argument(
         "--mode",

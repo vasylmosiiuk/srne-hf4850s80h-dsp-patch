@@ -41,7 +41,7 @@ Compare the SHA-256 printed by `tools/srne_dump.py` against these verified refer
 4. **Pure C28x integer COFF ABI (zero FPU).** Any C code compiled for the Flash cave MUST compile with `cl2000 -v28 -ml -mt --abi=coffabi` with **zero FPU instructions/registers** in `dis2000` output (the patch hooks run in contexts that do not save/restore `R0H..R7H`).
 5. **Mandatory explicit user confirmation before flashing.** Never run `tools/srne_flash.py --confirm FLASH_DSP` without explicit user approval in the current session. Always run `--dry-run` first, ensure **zero AC load (`0x021B == 0`)** and **zero battery charging (`0x010E == 0`)**, and never pass `--force-live` unless the user explicitly accepts the risk.
 6. **Confirm `DF20 enable=0` cleanup.** `tools/srne_dump.py` always disables `DF20` in `finally:`. If a USB disconnect interrupts cleanup and prints `CRITICAL: DF20 disable unconfirmed`, re-run `tools/srne_dump.py --port <PORT> probe` immediately to verify `DF20` is disabled before continuing.
-7. **Keep the repository clean & English-only.** Never commit vendor `.bin`/`.hex` dumps, private keys, personal paths, or non-English code/docs.
+7. **Keep the repository clean & English-only.** Never commit vendor `.bin`/`.hex` dumps, private keys, personal paths, or non-English code/docs. Run `make lint check-hygiene` before every commit (CI enforces both; see `CONTRIBUTING.md`).
 
 ---
 
@@ -86,7 +86,7 @@ Compare the SHA-256 printed by `tools/srne_dump.py` against these verified refer
    ```sh
    python3 tools/srne_flash.py --port <PORT> --image build/V6.17_patched.bin --dry-run
    ```
-5. After explicit user approval, flash at `9600` bps (default, safest; `19200` / `38400` optional):
+5. After explicit user approval, flash at `9600` bps (the only hardware-verified rate; `38400` fails through the comms-port optocouplers, so never suggest `19200` / `38400`):
    ```sh
    python3 tools/srne_flash.py --port <PORT> --image build/V6.17_patched.bin --baud 9600 --confirm FLASH_DSP
    ```
@@ -120,4 +120,5 @@ Key rules when porting to `V6.66` or an unknown/ODM SRNE firmware:
 - `src/` — C28x patch sources (`bms_core.{h,c}`, `relay_core.{h,c}`, `fan_core.{h,c}`, `bms_c28x.c`, `bms_entry.asm`, `bms_patch.cmd`)
 - `tools/` — `srne_proto.py`, `srne_dump.py` (USB Flash dumper), `srne_flash.py` (USB XMODEM-1K flasher), `patch_v617.py` (offline compiler + verifier)
 - `tests/` — `test_dsp_bms.c` (18 host C unit tests), `test_usb_tools.py` (6 mock-serial USB tool tests)
+- `.github/` — CI (`workflows/ci.yml`: tests, ruff, cppcheck, Markdown links, hygiene), CodeQL, issue/PR templates, Dependabot, `scripts/check_repo_hygiene.py`
 - `docs/` — Complete Ghidra reverse-engineering KB (`bootloader-analysis.md`, `v617-architecture.md`, `v666-architecture.md`, `version-changes.md`, `cla1-analysis.md`, `patch-architecture.md`, `connectors-and-pinouts.md`, `hardware-quirks-and-transcripts.md`, `porting-to-v666.md`, and `*.tsv` symbol tables). Always read `docs/connectors-and-pinouts.md` (for `RS485-1`/`RS485-2`/`USB-B` wiring) and `docs/hardware-quirks-and-transcripts.md` before debugging serial/XMODEM issues on live hardware.

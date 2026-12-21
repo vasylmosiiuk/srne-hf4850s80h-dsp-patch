@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & discussion
+    url: https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/discussions
+    about: Setup help, compatibility questions, and ideas. Please ask here instead of opening an issue.
+  - name: Report a safety or security issue privately
+    url: https://github.com/vasylmosiiuk/srne-hf4850s80h-dsp-patch/security/advisories/new
+    about: Defects that could damage hardware or batteries, or bypass flasher safety checks.

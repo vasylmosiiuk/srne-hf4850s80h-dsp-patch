@@ -1,0 +1,127 @@
+name: Hardware report
+description: Report results (success or failure) of dumping, patching, or flashing on a real inverter.
+title: "[Hardware] <model> / <firmware version>: <short result>"
+labels: ["hardware-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing on real hardware! Reports from **other models and ODM rebrands** are especially valuable.
+
+        **Never attach firmware dumps or patched `.bin` images** (vendor firmware cannot be redistributed). Share SHA-256 hashes instead.
+        If the inverter is behaving dangerously, power it down and restore your stock backup first (see README → *Recovery If Flashing Is Interrupted*).
+
+  - type: input
+    id: model
+    attributes:
+      label: Inverter model and brand
+      description: Exact model from the nameplate, plus the brand if it is an ODM rebrand.
+      placeholder: "SRNE HF4850S80-H / EASun ISolar SMX II 5.5kW / ..."
+    validations:
+      required: true
+
+  - type: input
+    id: model_code
+    attributes:
+      label: Model code register 0xE116
+      description: Value read from Modbus register `0xE116` (e.g. `0x14` = HF4850S80-H, `0x15` = HF2430S80-H).
+      placeholder: "0x14"
+
+  - type: input
+    id: firmware
+    attributes:
+      label: Stock firmware version
+      description: DSP firmware version from the LCD or register `0x0014` (e.g. `617`).
+      placeholder: "V6.17"
+    validations:
+      required: true
+
+  - type: input
+    id: base_sha256
+    attributes:
+      label: SHA-256 of your stock app dump
+      description: As printed by `tools/srne_dump.py` (compare with the reference table in AGENTS.md).
+      placeholder: "3678e13bd72c038b..."
+
+  - type: input
+    id: patch_version
+    attributes:
+      label: Patch release or commit
+      placeholder: "v1.0.0 / a1b2c3d"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Furthest stage reached
+      options:
+        - Probe / dump
+        - Patch build (offline)
+        - Flash
+        - Running patched firmware
+    validations:
+      required: true
+
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works as expected
+        - Partially works
+        - Failed
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: features
+    attributes:
+      label: Features tested
+      options:
+        - label: RS485-2 BMS - Pylontech (Menu 33 = 0..8)
+        - label: RS485-2 BMS - JK BMS native (Menu 33 = JKB)
+        - label: Dry-contact relay modes (Menus 39..42)
+        - label: Cooling fan modes (Menu 43)
+
+  - type: input
+    id: battery_bms
+    attributes:
+      label: Battery and BMS
+      description: Cell chemistry/count, capacity, BMS model, and RS485 adapter.
+      placeholder: "16S LiFePO4 280Ah, JK-B2A24S15P + JK RS485 adapter"
+
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Host comms interface used for dump/flash
+      options:
+        - USB-RS485 adapter
+        - USB-RS232 cable
+        - Built-in USB-B port
+        - Other (describe below)
+
+  - type: input
+    id: baud
+    attributes:
+      label: Flash baud rate and statistics
+      description: 9600 bps is the only hardware-verified rate.
+      placeholder: "9600 bps, 224/224 blocks, 0 retries, 262 s"
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details and logs
+      description: What happened, LCD fault codes, and relevant tool output. Remove any personal data.
+      render: text
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmations
+      options:
+        - label: I kept a verified backup of my stock app Flash before flashing.
+        - label: I did not attach any firmware binaries or vendor documents.
+          required: true
