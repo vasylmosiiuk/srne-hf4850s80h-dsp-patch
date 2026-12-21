@@ -50,7 +50,7 @@ make check-hygiene             # no binaries, Cyrillic text, personal paths, or 
 make clean
 ```
 
-If you changed anything under `src/` or `tools/patch_v617.py`, also run `make patch BASE=<your V6.17 dump>` and confirm the patcher reports zero warnings, zero FPU instructions, and a clean post-patch diff.
+If you changed anything under `src/` or `tools/patch_v617.py`, run `make check-c28x` (cross-compiles and verifies the patch without a base image; CI runs it too). If you have a stock `V6.17` dump, also run `make patch BASE=<your V6.17 dump>` and confirm the patcher reports zero warnings, zero FPU instructions, and a clean post-patch diff.
 
 ## Pull Request Guidelines
 

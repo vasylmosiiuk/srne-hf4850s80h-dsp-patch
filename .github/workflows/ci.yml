@@ -71,6 +71,42 @@ jobs:
       - name: Run linters
         run: make lint
 
+  c28x-build:
+    name: C28x cross-compile (TI C2000 CGT)
+    runs-on: ubuntu-latest
+    env:
+      # Official TI download (no login); SHA-256 from https://www.ti.com/tool/download/C2000-CGT/25.11.1.LTS
+      TI_CGT_VERSION: 25.11.1.LTS
+      TI_CGT_URL: https://dr-download.ti.com/software-development/ide-configuration-compiler-or-debugger/MD-xqxJ05PLfM/25.11.1.LTS/ti_cgt_c2000_25.11.1.LTS_linux-x64_installer.bin
+      TI_CGT_SHA256: 2f3a978e24a53279c9796ad374c32b530fc58fd085fd71288597846fe169c821
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore TI C2000 CGT from cache
+        id: cgt-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/ti
+          key: ti-cgt-c2000-${{ env.TI_CGT_VERSION }}-linux-x64
+
+      - name: Download and install TI C2000 CGT
+        if: steps.cgt-cache.outputs.cache-hit != 'true'
+        run: |
+          installer="$RUNNER_TEMP/ti_cgt_c2000_installer.bin"
+          curl -fsSL --retry 3 --retry-delay 5 -o "$installer" "$TI_CGT_URL"
+          echo "$TI_CGT_SHA256  $installer" | sha256sum -c -
+          chmod +x "$installer"
+          "$installer" --mode unattended --prefix "$HOME/ti"
+          rm -f "$installer"
+
+      - name: Show compiler version
+        run: |
+          echo "TI_CGT=$HOME/ti/ti-cgt-c2000_$TI_CGT_VERSION" >> "$GITHUB_ENV"
+          "$HOME/ti/ti-cgt-c2000_$TI_CGT_VERSION/bin/cl2000" -version 2>&1 | head -n 1
+
+      - name: Cross-compile and verify C28x patch (no base image)
+        run: make check-c28x TI_CGT="$TI_CGT"
+
   docs-and-hygiene:
     name: Docs links + repository hygiene
     runs-on: ubuntu-latest

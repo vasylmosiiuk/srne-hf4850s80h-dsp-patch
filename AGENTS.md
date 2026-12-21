@@ -119,6 +119,6 @@ Key rules when porting to `V6.66` or an unknown/ODM SRNE firmware:
 
 - `src/` — C28x patch sources (`bms_core.{h,c}`, `relay_core.{h,c}`, `fan_core.{h,c}`, `bms_c28x.c`, `bms_entry.asm`, `bms_patch.cmd`)
 - `tools/` — `srne_proto.py`, `srne_dump.py` (USB Flash dumper), `srne_flash.py` (USB XMODEM-1K flasher), `patch_v617.py` (offline compiler + verifier)
-- `tests/` — `test_dsp_bms.c` (18 host C unit tests), `test_usb_tools.py` (6 mock-serial USB tool tests)
-- `.github/` — CI (`workflows/ci.yml`: tests, ruff, cppcheck, Markdown links, hygiene), CodeQL, issue/PR templates, Dependabot, `scripts/check_repo_hygiene.py`
+- `tests/` — `test_dsp_bms.c` (18 host C unit tests), `test_usb_tools.py` (6 mock-serial USB tool tests), `test_patcher.py` (7 base-image-independent patcher tests)
+- `.github/` — CI (`workflows/ci.yml`: tests, TI CGT C28x cross-compile via `make check-c28x`, ruff, cppcheck, Markdown links, hygiene), CodeQL, issue/PR templates, Dependabot, `scripts/check_repo_hygiene.py`
 - `docs/` — Complete Ghidra reverse-engineering KB (`bootloader-analysis.md`, `v617-architecture.md`, `v666-architecture.md`, `version-changes.md`, `cla1-analysis.md`, `patch-architecture.md`, `connectors-and-pinouts.md`, `hardware-quirks-and-transcripts.md`, `porting-to-v666.md`, and `*.tsv` symbol tables). Always read `docs/connectors-and-pinouts.md` (for `RS485-1`/`RS485-2`/`USB-B` wiring) and `docs/hardware-quirks-and-transcripts.md` before debugging serial/XMODEM issues on live hardware.
