@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run host unit tests (GCC)
+        run: make test CC=gcc
+
+      - name: Run host unit tests with ASan + UBSan (GCC)
+        run: make test-asan CC=gcc
+
+      - name: Run host unit tests (Clang)
+        run: make test CC=clang
+
+      - name: Verify Python patcher syntax
+        run: make check-py

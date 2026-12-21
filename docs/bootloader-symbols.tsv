@@ -1,0 +1,92 @@
+addr	ghidra_name	semantic_name	confidence	size_words	evidence
+0x3F4000	thunk_FUN_003f5bc4	warm_entry_boot_main	confirmed	2	First word of Sector A is `LB 0x3F5BC4`; bypasses codestart, c_int00, InitSysCtrl, board_init and the main() RAM wipes; enters boot_main directly (application -> bootloader handoff vector)
+0x3F4F02	fn_3F4F02	modbus_crc16	confirmed	41	Table-driven Modbus CRC-16 (init 0xFFFF hi/lo bytes) over byte-per-word buffer; table at 0x3F66EA (256 words, byte-swapped 0xA001 entries: 0x0000,0xC1C0,0x81C1,0x4001...)
+0x3F4F2B	fn_3F4F2B	modbus_ctx_init	confirmed	83	ctx=XAR4 (0xCD40): +0=&SCICCR 0x7050, +2=9600 (0x2580), zeroes +0x68..+0x77 and rx buffer +4..+0x17, stores Timer0 TIM in +0x6E, drives GPIO12 (RS485 DE) low via GPACLEAR bit 12
+0x3F4F7E	fn_3F4F7E	modbus_poll	confirmed	339	RX from SCIA FIFO into ctx, 20 ms inter-frame silence via fn_3F65F6 (count>7), calls validate/FC handlers/CRC, TX state machine with GPIO12 DE high, on TXEMPTY re-inits ctx and if CC82==1 sets CC51=1,CC4C=0 (SCI upgrade); SCIRXST error -> SCI re-init at 9600
+0x3F50D1	fn_3F50D1	modbus_frame_validate	confirmed	181	Sliding-window resync over rx bytes; addr must equal [0xCCDA] (no broadcast); FC3 length 8; FC 0x10 length qty_lo*2+9; CRC check via fn_3F4F02; else exception 1
+0x3F5186	fn_3F5186	modbus_fc10_upgrade_request	confirmed	191	FC 0x10: start!=0x0438 -> exc 2; qty!=2 or bytecount!=4 -> exc 3; CC80=word0 (mode), CC86=word1 (baud/100); mode not in {0,2} -> exc 7; CC86>0x500 -> exc 8; success: echo 6 bytes + CRC and CC82=1
+0x3F5245	fn_3F5245	modbus_fc03_read_info_regs	confirmed	166	FC 0x03: start>=0x000A and start+qty-1<=0x0049 else exc 2; data = words at 0xCCC0+reg big-endian; tx buffer is 80 bytes so qty>37 overruns the ctx (latent bug)
+0x3F52EB	fn_3F52EB	ecan_a_init	confirmed	455	eCAN-A: CANTIOC/CANRIOC, SCB=1, CANBTC BRPREG=4 TSEG2REG=2 TSEG1REG=13 (500 kbit/s @ 45 MHz CAN clock), MBOX0..15 TX ID 0x11000000|(addr<<4), MBOX16..30 RX, MBOX31 TX (unused), MBOX30 ID 0x11000000|(addr<<10), CANMD=0x7FFF0000, CANME=0xFFFF0001
+0x3F54B2	fn_3F54B2	can_init	confirmed	12	Calls ecan_a_init, clears TX-busy bitmap 0xC808 (32-bit), clears IFR
+0x3F54BE	fn_3F54BE	ecan_ack_canta_bit	confirmed	15	CANTA |= 1<<n (write-1-to-clear transmit-acknowledge)
+0x3F54CD	fn_3F54CD	ecan_ack_canrmp_bit	confirmed	15	CANRMP |= 1<<n (write-1-to-clear receive-pending)
+0x3F54DC	fn_3F54DC	can_rx_mailbox_handler	confirmed	165	Reads MSGID/MDL/MDH of mailbox n; accepts type==1, src==0; dest==addr upgrade magic 38 C4 00 C5 47 C1 58 C2 -> CC51=1,CC4C=1 + echo; dest==0 ping 2C A0 2C A1 2C A2 2C A3 -> echo; while upgrading pushes all 8 bytes into FIFO 0xC810 (overflow -> C801++)
+0x3F5581	fn_3F5581	can_tx_mailbox	confirmed	108	Loads MSGID/DLC=8/data into mailbox, sets CANTRS, busy-waits CANTA without timeout, acks CANTA
+0x3F55ED	fn_3F55ED	can_make_ext_id	confirmed	42	Returns 0x11000000 | (dest<<10) | (src<<4); called with dest=0, src=addr for all bootloader replies
+0x3F5617	fn_3F5617	bitmap_first_set_from16	confirmed	33	Returns lowest set bit index in 16..31 of a 32-bit word, 0 if low-half-only/empty, 0xFFFF if none; used only by dead TX-queue code
+0x3F5638	fn_3F5638	can_tx_and_mark_busy	confirmed	15	Calls can_tx_mailbox then sets bit n in 0xC808; only reachable from dead fn_3F5647
+0x3F5647	fn_3F5647	can_tx_queue_next_dead	confirmed	17	No callers; picks free mailbox 16..31 from 0xC808 and transmits (unused TX-queue API)
+0x3F5658	fn_3F5658	can_txbitmap_set_dead	confirmed	16	No callers; 0xC808 |= 1<<n
+0x3F5668	fn_3F5668	can_txbitmap_clear	confirmed	17	0xC808 &= ~(1<<n); only called from the unused eCAN1 ISR
+0x3F5679	fn_3F5679	can_poll_rx	confirmed	34	Scans CANRMP mailboxes 31..16, acks RMP before reading data (minor race), calls can_rx_mailbox_handler
+0x3F569B	fn_3F569B	sci_rx_byte	confirmed	19	GPIO12 DE low, if SCIFFRX.RXFFST!=0 reads SCIRXBUF into *ptr and returns 1
+0x3F56AE	fn_3F56AE	can_rx_byte	confirmed	16	can_poll_rx then fifo_get from 0xC810
+0x3F56BE	fn_3F56BE	sci_tx_byte_rs485	confirmed	26	GPIO12 DE high, short busy delay, SCITXBUF, wait TXEMPTY+TXRDY, delay, DE low
+0x3F56D8	fn_3F56D8	can_tx_status_frame	confirmed	28	Sends 8-byte frame `00 c a_hi a_lo b_hi b_lo d_hi d_lo` via MBOX0 with ID 0x11000000|(addr<<4)
+0x3F56F4	fn_3F56F4	xm_getbyte	confirmed	51	Polls sci_rx_byte or can_rx_byte by CC4C; timeout argument is ignored, fixed 5000 ms (0x1388) via fn_3F65F6; returns byte or -1
+0x3F5727	fn_3F5727	xm_putbyte	confirmed	18	CC4C==0 -> sci_tx_byte_rs485(c) (extra args dropped); else can_tx_status_frame(c,a,b,d)
+0x3F5739	fn_3F5739	crc16_xmodem	confirmed	42	CRC-16/XMODEM (poly 0x1021, init 0, MSB first) over byte-per-word buffer
+0x3F5763	fn_3F5763	xm_check_block	confirmed	57	crc mode: compares crc16_xmodem to buf[n]<<8|buf[n+1]; checksum mode: 16-bit sum compared to buf[n] without &0xFF (bug)
+0x3F579C	fn_3F579C	xm_flush_input	confirmed	19	SCI: drain RX FIFO; CAN: fifo_flush
+0x3F57AF	fn_3F57AF	xmodem_receive_to_flash	confirmed	612	Menie-style XMODEM/XMODEM-1K receiver with 'C'/NAK start (2x50 tries), SOH/STX/EOT/CAN/0x03, CRC16, word assembly with 0x3412 endian flip at 0x3D8000, bounds 0x3D8000..0x3F3FFF, per-word Flash_Program via LCR 0x3FFEBB; returns 0,-1..-5
+0x3F5A13	fn_3F5A13	xmodem_session	confirmed	29	xm_flush_input, xmodem_receive_to_flash(buf=[0xCDCA]=0x3F8, 0x408); on negative result sends status (0x18, rc, CC58, CDC8); returns rc or 1
+0x3F5A30	fn_3F5A30	memcopy_words	confirmed	19	TI MemCopy(src_start, src_end, dst): copies ramfuncs 0x3F4002..0x3F400D -> 0xA000
+0x3F5A43	fn_3F5A43	memzero_words	confirmed	20	Zero-fill ptr,len; used for 0x1480 len 0x100, 0xC000 len 0x1000, mailbox 0x0050 len 0x10
+0x3F5A57	fn_3F5A57	csm_unlock_ffff	confirmed	79	Writes KEY0..7 from 0x3F66D5..DC (all 0xFFFF), dummy-reads PWL 0x3F7FF8..FF, returns 0 if CSMSCR.SECURE clear else 0x000A
+0x3F5AA6	fn_3F5AA6	board_init	confirmed	53	InitSysCtrl; GPIO mux reset; GPIO30/31 CANRXA/CANTXA; GPIO56/57 outputs low with pull-ups (I2C SDA/SCL); INTM; sci_a_init(9600); can_init
+0x3F5ADB	fn_3F5ADB	boot_vars_init_and_mailbox	confirmed	142	modbus_ctx_init, CC58=0x3D8000, CDCA=0x3F8, slave addr=eeprom_read_reg(0xE200)->0xCCDA,0xC802; mailbox [0x58]==~sum16(0x50..0x57): A1A2/A3A4 -> SCI upgrade, C1C2/C3C4 -> CAN upgrade, CC80=[0x54], CC86=[0x55]
+0x3F5B69	fn_3F5B69	sum16_not	confirmed	18	Returns ~(sum of n words) for mailbox checksum
+0x3F5B7B	fn_3F5B7B	main	confirmed	73	Called by _args_main; board_init, memzero 0x1480/0x100 and 0xC000/0x1000, application signature 0x3F3FF8..FD == 1234 5678 9ABC DEF0 FEDC BA98 -> CC49=1, then boot_main
+0x3F5BC4	FUN_003f5bc4	boot_main	confirmed	246	Copies ramfuncs, Flash API vars 0x0D02/0x0D04, Timer0 PRD=0x50775D7F, FIFO init, boot_vars_init; idle loop (modbus_poll, can_poll_rx, 5 s autostart LCR 0x3D9000, GPIO26 toggle); upgrade: INTM, csm_unlock, Flash_Erase(0xFE) LCR 0x3FFEBD, baud switch, xmodem_session, memzero mailbox, WDCR=0x28, SB $
+0x3F5CBA	fn_3F5CBA	sci_a_init_rs485	confirmed	107	GPIO12 output low (DE/RE), GPIO28/29 SCIRXDA/SCITXDA with pull-ups, BRR=((22500000/baud)>>3)-1, 8N1, FIFOs enabled
+0x3F5D25	fn_3F5D25	sci_a_set_baud_from_lospcp_dead	confirmed	45	No callers; derives LSPCLK from 90,000,000 (0x055D4A80) and LOSPCP then writes SCIHBAUD/SCILBAUD (confirms 90 MHz SYSCLKOUT design constant)
+0x3F5D52	fn_3F5D52	i2c_start	confirmed	47	Bit-bang START on SDA=GPIO56 / SCL=GPIO57 with RAM usDelay
+0x3F5D81	fn_3F5D81	i2c_stop	confirmed	42	Bit-bang STOP; ends with SCL driven low (quirk)
+0x3F5DAB	fn_3F5DAB	i2c_write_byte	confirmed	135	Shifts 8 bits MSB-first, releases SDA (GPBDIR bit cleared), samples ACK from GPBDAT; returns ACK bit (0=ACK)
+0x3F5E32	fn_3F5E32	i2c_write_word	confirmed	133	Writes 16 bits as hi byte then lo byte, each with ACK clock
+0x3F5EB7	fn_3F5EB7	i2c_read_word	confirmed	111	Reads hi byte, master ACK, lo byte, master NACK; returns hi<<8|lo
+0x3F5F26	fn_3F5F26	pie_default_isr_stub_block	confirmed	5	First of 92 contiguous 5-word stubs 0x3F5F26..0x3F60F1 (ASP; CLRC #0x42; CLRC AMODE; ESTOP0; SB $); 0x3F60E3 is EMPTY_ISR (NASP; IRET); never installed in PIE
+0x3F60F2	fn_3F60F2	InitSysCtrl	confirmed	26	DisableDog; ADC clock on; LCR 0x3D7C80 (OTP Device_cal); ADC clock off; XtalOscSel; InitPll(9,2); InitPeripheralClocks
+0x3F610C	fn_3F610C	ServiceDog_dead	confirmed	10	No callers; WDKEY 0x55,0xAA
+0x3F6116	fn_3F6116	DisableDog	confirmed	8	WDCR=0x68 (WDDIS)
+0x3F611E	fn_3F611E	InitPll	confirmed	85	MCLKSTS check -> ESTOP0; PLLCR=9; DIVSEL=2 (/2); DIVSEL==3 branch calls RAM usDelay 0xA008 before ramfuncs are copied (latent, not taken)
+0x3F6173	fn_3F6173	InitPll2_dead	confirmed	46	No callers; alternate PLL2 init (TI template)
+0x3F61A1	fn_3F61A1	InitPeripheralClocks	confirmed	86	LOSPCP=2 (LSPCLK=SYSCLK/4=22.5 MHz), enables all peripheral clocks
+0x3F61F7	fn_3F61F7	CsmUnlock_ti_dead	confirmed	49	No callers; TI CsmUnlock template
+0x3F6228	fn_3F6228	IntOsc1Sel_dead	confirmed	16	No callers; TI clock-source template
+0x3F6238	fn_3F6238	IntOsc2Sel_dead	confirmed	20	No callers; TI clock-source template
+0x3F624C	fn_3F624C	XtalOscSel	confirmed	35	TI XtalOscSel template: switches OSCCLK to the external crystal (only clock-source routine called)
+0x3F626F	fn_3F626F	ExtOscSel_dead	confirmed	22	No callers; TI clock-source template
+0x3F6285	fn_3F6285	fifo_init	confirmed	37	Ring FIFO struct 0xC810 over buffer 0xC840, capacity 0x408 words, element size 1
+0x3F62AA	fn_3F62AA	fifo_put	confirmed	157	Puts element; mode 2 overwrites oldest; returns 1 when full
+0x3F6347	fn_3F6347	fifo_put_n_dead	confirmed	48	No callers; puts n elements
+0x3F6377	fn_3F6377	fifo_get	confirmed	57	Gets one element; returns 2 when empty else 0
+0x3F63B0	fn_3F63B0	fifo_flush	confirmed	13	Resets read/write pointers and count
+0x3F63BD	fn_3F63BD	eeprom_reg_to_word_index	confirmed	96	Maps Modbus register to EEPROM word index (0x0A->0x18, 0x1E..1F->0x16..17, 0x35..48->0x02..15, 0xDF02->0, 0x100..10F->0x20..2F, 0x200..225->0x80..A5, 0xDF20..E213->0x200..4F3, 0xF000..F04D->0x800..84D, 0xF800..FA01->0xA00..C01, 0xFFFE..FFFF->0xFFE..FFF), else 0xFFFF
+0x3F641D	fn_3F641D	eeprom_read_reg	confirmed	73	24Cxx random read at device 0xA0/0xA1, 2-byte address = index*2, up to 20 attempts, returns big-endian word; invalid reg -> 0
+0x3F6466	fn_3F6466	eeprom_write_reg	confirmed	62	Up to 20 attempts START,0xA0,addr,2 data bytes,STOP; returns 0 on ACK path; after failures reads back and compares; never called from live code paths (only via dead block-write)
+0x3F64A4	fn_3F64A4	eeprom_read_block_dead	confirmed	19	No callers; loops eeprom_read_reg(reg+i) into buffer
+0x3F64B7	fn_3F64B7	eeprom_write_block_dead	confirmed	25	No callers; loops eeprom_write_reg, returns 1 if any mismatch
+0x3F64D0	fn_3F64D0	ecan1inta_isr_unused	confirmed	72	Interrupt frame (ASP/IRET); C806++; CANGIF1.BOIF1 -> C800 counter; GMIF1 -> MIV1 dispatch to RMP ack + can_rx_mailbox_handler or TA ack + txbitmap clear; PIEACK group 9; no PIE vector/IER ever set
+0x3F6518	fn_3F6518	ecan0inta_isr_unused	confirmed	32	Interrupt frame; CANGIF0.BOIF0 handling with C800/C804 counters; PIEACK group 9; never installed
+0x3F65E6	fn_3F65E6	busy_delay	confirmed	16	Loop n times RPT #7 NOP; executes from flash with reset-default wait states (duration not calibrated)
+0x3F65F6	fn_3F65F6	timer0_elapsed_ge_ms	confirmed	33	Down-counting Timer0 delta with one-wrap correction via PRD, divides by 90,000 (0x15F90) counts/ms, returns 1 if elapsed>=limit
+0x3F6617	thunk_FUN_003f6618	abort	confirmed	1	RTS abort -> C$$EXIT loop
+0x3F6618	FUN_003f6618	C$$EXIT	confirmed	1	`SB $` terminal loop
+0x3F6619	fn_3F6619	exit	confirmed	39	RTS exit (uses .cinit vars 0xCC7A..0xCC7F) then abort; unreachable because boot_main never returns
+0x3F6669	fn_3F6669	copy_in	confirmed	36	RTS copy table processor (called only when binit table != -1; skipped here)
+0x3F668D	fn_3F668D	memcpy	confirmed	29	RTS memcpy used by copy_in
+0x3F66AA	fn_3F66AA	_args_main	confirmed	25	RTS argument shim; calls main 0x3F5B7B
+0x3F66C3	fn_3F66C3	wd_disable_then_c_int00	confirmed	93	SETC INTM; WDCR=0x68; LB 0x3F6592 (c_int00); Ghidra size merges trailing RTS helpers _register_unlock 0x3F66CC, _register_lock 0x3F66D0, _nop 0x3F66D4, CSM key table 0x3F66D5..DC, intrinsics 0x3F66DD..E6
+0x3F66E7	fn_3F66E7	_system_pre_init	confirmed	2	Returns 1 (perform cinit)
+0x3F66E9	fn_3F66E9	_system_post_cinit	confirmed	1	Empty hook
+0x3F7FF6	fn_3F66C3	codestart	confirmed	2	Boot-to-Flash entry `LB 0x3F66C3` (duplicate Ghidra name; real target is wd_disable_then_c_int00)
+0x3F4002	-	ramfunc_flash_callback_load	confirmed	8	Extra (not in index): load image of RAM function at 0xA000: INC 0xCC4D, GPATOGGLE GPIO26; registered as Flash_CallbackPtr (0x0D02)
+0x3F400A	-	ramfunc_DSP28x_usDelay_load	confirmed	4	Extra (not in index): load image of TI DSP28x_usDelay at 0xA008 (SUB/BF loop, (5n+9) cycles)
+0x3F60E3	-	EMPTY_ISR	confirmed	5	Extra: NASP; IRET inside the PIE stub block
+0x3F6538	-	FS$$MPY	inferred	90	Extra: RTS float multiply helper linked but not referenced by bootloader code
+0x3F6592	-	_c_int00	confirmed	84	Extra: SP=0x60, Objmode, M0M1MAP, cinit from 0x3F67EA via PREAD, binit/pinit skipped, _args_main, exit
+0x3F6640	-	FS$$TOL	inferred	41	Extra: RTS float-to-long helper linked but not referenced by bootloader code
+0x3F66CC	-	_register_unlock	confirmed	4	Extra: stores XAR4 to 0xCDBE
+0x3F66D0	-	_register_lock	confirmed	4	Extra: stores XAR4 to 0xCDBC
+0x3F66D4	-	_nop	confirmed	1	Extra: LRETR; default lock/unlock hook from .cinit

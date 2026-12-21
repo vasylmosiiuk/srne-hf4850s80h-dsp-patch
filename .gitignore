@@ -1,0 +1,27 @@
+# Build outputs & compiler intermediates
+build/
+*.o
+*.obj
+*.out
+*.elf
+*.hex
+*.map
+*.dis
+*.bin
+*.sha256
+
+# Local firmware dumps & backups (never commit vendor binaries)
+backups/
+dumps/
+*.part
+*.state.json
+*.gzf
+*.gpr
+*.rep/
+
+# OS / editor / Python caches
+.DS_Store
+__pycache__/
+*.pyc
+.vscode/
+.idea/
