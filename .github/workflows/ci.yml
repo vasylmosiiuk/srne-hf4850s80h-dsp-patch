@@ -102,7 +102,7 @@ jobs:
       - name: Show compiler version
         run: |
           echo "TI_CGT=$HOME/ti/ti-cgt-c2000_$TI_CGT_VERSION" >> "$GITHUB_ENV"
-          "$HOME/ti/ti-cgt-c2000_$TI_CGT_VERSION/bin/cl2000" --version
+          "$HOME/ti/ti-cgt-c2000_$TI_CGT_VERSION/bin/cl2000" -version 2>&1 | head -n 1
 
       - name: Cross-compile and verify C28x patch (no base image)
         run: make check-c28x TI_CGT="$TI_CGT"
