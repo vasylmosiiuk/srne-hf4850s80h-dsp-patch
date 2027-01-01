@@ -84,7 +84,7 @@ jobs:
 
       - name: Restore TI C2000 CGT from cache
         id: cgt-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/ti
           key: ti-cgt-c2000-${{ env.TI_CGT_VERSION }}-linux-x64
